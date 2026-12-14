@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database.connection import init_db
-from app.routes import analysis, auth, baseline, dashboard, recordings, reports, users
+from app.routes import analysis, auth, baseline, dashboard, recordings, reports, users, research
 
 settings = get_settings()
 
@@ -42,6 +42,7 @@ app.include_router(analysis.router, prefix=API_PREFIX)
 app.include_router(baseline.router, prefix=API_PREFIX)
 app.include_router(dashboard.router, prefix=API_PREFIX)
 app.include_router(reports.router, prefix=API_PREFIX)
+app.include_router(research.router, prefix=API_PREFIX)
 
 
 @app.get("/health", tags=["Health"])

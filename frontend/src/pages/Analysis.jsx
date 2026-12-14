@@ -22,7 +22,7 @@ export default function Analysis({ id, go }) {
       {q.passed === false && <div className="alert amber"><b>Please retake.</b><p>{(q.issues || []).join(" · ") || "Audio quality was too low."}</p></div>}
       <h2>What we measured</h2>
       <section className="grid2">
-        {Object.keys(INFO).filter((k) => k in a.features).map((k) => (
+        {Object.keys(INFO).filter((k) => Number.isFinite(a.features?.[k])).map((k) => (
           <MetricCard key={k} label={INFO[k][0]} value={Number(a.features[k]).toFixed(2)} unit={INFO[k][1]} flag={dev.includes(k)}
             hint={`${INFO[k][2]}${k in z ? ` · vs your usual: ${z[k] > 0 ? "+" : ""}${z[k]} (robust z)` : ""}${dev.includes(k) ? " · differs from usual" : ""}`} />
         ))}

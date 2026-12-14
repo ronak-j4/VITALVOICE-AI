@@ -49,6 +49,7 @@ const real = {
   // dashboard
   dashboard: () => http("/dashboard/overview"),
   trends: () => http("/dashboard/trends"),
+  analytics: (task) => http(`/dashboard/analytics?task_type=${encodeURIComponent(task)}`),
   activity: () => http("/dashboard/recent-activity"),
   alerts: () => http("/dashboard/alerts"),
   // recording + analysis
