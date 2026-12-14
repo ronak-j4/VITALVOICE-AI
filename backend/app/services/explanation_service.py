@@ -1,5 +1,7 @@
 from typing import Any, Dict, List
 
+from app.services.gemini_service import select_recording_tip
+
 
 DISCLAIMER = (
     "VITALVOICE AI is a screening and longitudinal voice-monitoring aid, not a diagnostic system. "
@@ -72,6 +74,12 @@ class ExplanationService:
         if not baseline_available:
             next_steps.append("Record additional quality-passing samples under similar quiet conditions to establish your 5-recording baseline.")
 
+        tip = None if level == "emergency" else select_recording_tip(
+            bool(quality.get("passed", False)), baseline_available
+        )
+        if tip:
+            next_steps.append(tip)
+
         limitations = [
             "Screening and monitoring prototype only — not a substitute for clinical diagnosis.",
             "Population pattern scores (if shown) reflect patterns in UCI Parkinson's research datasets, not validated clinical probabilities.",
@@ -80,6 +88,7 @@ class ExplanationService:
 
         return {
             "triage_level": level,
+            "recording_tip_source": "gemini" if tip else "deterministic",
             "summary": summary,
             "feature_changes": feature_changes,
             "next_steps": next_steps,
