@@ -48,6 +48,8 @@ class ExplanationService:
                 "Emergency warning symptoms were reported in your symptom check-in. "
                 "Please seek immediate medical attention regardless of acoustic measurements."
             )
+        elif not quality.get("passed", True):
+            summary = "Recording quality insufficient. No acoustic assessment was performed. Please record again."
         elif not baseline_available:
             summary = (
                 f"Recording passed audio quality checks (SNR {quality.get('snr_db', 'N/A')} dB). "

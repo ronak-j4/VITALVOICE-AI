@@ -19,6 +19,7 @@ class TriageService:
         baseline_comparison: Dict[str, Any],
         ml_results: Dict[str, Any],
         latest_symptoms: Optional[Dict[str, Any]] = None,
+        quality_passed: bool = True,
     ) -> Dict[str, Any]:
         # 1. Independent emergency symptom override
         if latest_symptoms:
@@ -35,10 +36,17 @@ class TriageService:
                     ),
                 }
 
+        if not quality_passed:
+            return {
+                "level": "insufficient_quality", "emergency_override": False,
+                "triggered_symptoms": [], "message": "Recording quality insufficient for voice assessment.",
+                "recommendation": "Repeat the recording in a quiet room. Seek medical care for concerning symptoms.",
+            }
+
         deviating = baseline_comparison.get("deviating_features", [])
         max_abs_z = float(baseline_comparison.get("max_abs_z", 0.0))
         baseline_available = bool(baseline_comparison.get("available", False))
-        pattern_score = ml_results.get("parkinsons_pattern_score")
+        pattern_score = None if ml_results.get("is_placeholder") else ml_results.get("parkinsons_pattern_score")
 
         # 2. Deterministic personal-baseline deviation triage
         if baseline_available:

@@ -64,24 +64,29 @@ def execute_analysis_pipeline(db: Session, analysis_id: str) -> Analysis:
         )
 
         # 2. Feature extraction
-        features, units = extractor.extract(audio, task_type=recording.task_type)
+        features, units = extractor.extract(audio, task_type=recording.task_type) if quality.passed else ({}, {})
         crud.replace_recording_features(db, recording_id=recording.id, features=features, units=units)
 
         # 3. ML inference (UCI models when available, else non-diagnostic placeholder)
-        ml_results = model_service.predict(features, task_type=recording.task_type)
+        ml_results = model_service.predict(features, task_type=recording.task_type) if quality.passed else {
+            "model_version": "not-run", "parkinsons_pattern_score": None,
+            "severity_estimate": None, "note": "Recording quality insufficient.",
+        }
+        if ml_results.get("is_placeholder"):
+            ml_results["parkinsons_pattern_score"] = None
 
         # 4. Personal baseline comparison (first 5 quality-passing eligible recordings)
         settings = get_settings()
         baseline_rows = crud.get_user_baselines(db, analysis.user_id)
-        if not baseline_rows:
+        if quality.passed and (not baseline_rows or all(r.status != "established" for r in baseline_rows)):
             eligible = crud.get_baseline_eligible_recordings(db, analysis.user_id)
             if len(eligible) >= settings.BASELINE_REQUIRED_RECORDINGS:
-                seed_recs = eligible[: settings.BASELINE_REQUIRED_RECORDINGS]
+                seed_recs = eligible
                 feature_maps = [
                     {f.feature_name: f.feature_value for f in crud.get_recording_features(db, rec.id)}
                     for rec in seed_recs
                 ]
-                feature_maps = [fm for fm in feature_maps if fm]
+                feature_maps = [fm for fm in feature_maps if fm][:settings.BASELINE_REQUIRED_RECORDINGS]
                 if len(feature_maps) >= settings.BASELINE_REQUIRED_RECORDINGS:
                     stats = baseline_service.compute_baseline_stats(feature_maps)
                     baseline_rows = crud.upsert_user_baselines(
@@ -91,7 +96,7 @@ def execute_analysis_pipeline(db: Session, analysis_id: str) -> Analysis:
                         recordings_used=len(feature_maps),
                     )
 
-        baseline_comparison = baseline_service.compare(features, baseline_rows)
+        baseline_comparison = baseline_service.compare(features, [r for r in baseline_rows if r.recordings_used >= settings.BASELINE_REQUIRED_RECORDINGS])
 
         # Do not automatically include flagged recordings in future baseline updates
         if baseline_comparison.get("deviating_features"):
@@ -105,6 +110,7 @@ def execute_analysis_pipeline(db: Session, analysis_id: str) -> Analysis:
             baseline_comparison=baseline_comparison,
             ml_results=ml_results,
             latest_symptoms=latest_symptoms,
+            quality_passed=quality.passed,
         )
 
         # 6. Structured explanation
