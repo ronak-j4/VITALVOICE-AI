@@ -54,7 +54,10 @@ class QualityChecker:
 
         # Frame-based energy for SNR & VAD (Member 4 can plug Silero VAD here)
         frame_len = max(1, int(0.025 * audio.sample_rate))
-        n_frames = max(1, len(samples) // frame_len)
+        if len(samples) < frame_len or not np.all(np.isfinite(samples)):
+            return QualityResult(False, audio.duration, 0.0, clipping_ratio, 0.0,
+                                 issues + ["Insufficient valid audio samples."])
+        n_frames = len(samples) // frame_len
         trimmed = samples[: n_frames * frame_len].reshape(n_frames, frame_len)
         frame_rms = np.sqrt(np.mean(trimmed ** 2, axis=1) + 1e-12)
 
@@ -108,6 +111,10 @@ class QualityChecker:
         max_lag = min(len(acf_norm) - 1, int(sr / 75.0))
         if max_lag <= min_lag:
             return 0.0
-        peak = float(np.max(acf_norm[min_lag:max_lag]))
+        lags = np.arange(min_lag, max_lag)
+        correlations = [float(np.dot(seg[:-lag], seg[lag:]) /
+                        max(1e-12, np.linalg.norm(seg[:-lag]) * np.linalg.norm(seg[lag:])))
+                        for lag in lags]
+        peak = max(correlations)
         peak = min(0.999, max(0.001, peak))
         return float(10.0 * np.log10(peak / (1.0 - peak)))
