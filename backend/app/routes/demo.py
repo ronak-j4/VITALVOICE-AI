@@ -1,5 +1,8 @@
 """Isolated demonstration endpoints; no patient data sent to TTS."""
 import os
+import csv
+import math
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -12,6 +15,28 @@ router = APIRouter(prefix='/demo', tags=['Demonstration'])
 @router.get('/research-schema')
 def research_schema(user=Depends(get_current_user)):
     return {'features': FEATURE_NAMES}
+
+@router.get('/research-samples')
+def research_samples(user=Depends(get_current_user)):
+    path = Path(__file__).resolve().parents[2] / 'data' / 'research' / 'parkinsons.data'
+    samples = {}
+    try:
+        with path.open(newline='', encoding='utf-8-sig') as source:
+            for row in csv.DictReader(source):
+                label = int(row['status'])
+                if label not in (0, 1) or label in samples:
+                    continue
+                features = {name: float(row[name]) for name in FEATURE_NAMES}
+                if not all(math.isfinite(v) for v in features.values()):
+                    continue
+                samples[label] = {'label': label, 'features': features}
+                if len(samples) == 2:
+                    break
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(503, 'Research reference dataset unavailable') from None
+    if len(samples) != 2:
+        raise HTTPException(503, 'Research reference samples incomplete')
+    return {'samples': [samples[0], samples[1]], 'source': 'UCI Parkinsons, DOI 10.24432/C59C74', 'license': 'CC BY 4.0'}
 
 @router.get('/history')
 def history(user=Depends(get_current_user)):
