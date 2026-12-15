@@ -43,7 +43,7 @@ class BaselineService:
 
         all_keys = set().union(*(m.keys() for m in feature_maps))
         for key in sorted(all_keys):
-            vals = [float(m[key]) for m in feature_maps if key in m and m[key] is not None]
+            vals = [float(m[key]) for m in feature_maps if key in m and m[key] is not None and np.isfinite(m[key])]
             if not vals:
                 continue
             arr = np.asarray(vals, dtype=np.float64)
@@ -74,10 +74,13 @@ class BaselineService:
 
         for row in baseline_rows:
             fname = row.feature_name
-            if fname not in current_features:
+            if (fname not in current_features or current_features[fname] is None
+                    or not np.isfinite(current_features[fname])
+                    or getattr(row, "status", "established") != "established"
+                    or not np.isfinite(row.median) or not np.isfinite(row.mad)):
                 continue
             current_val = float(current_features[fname])
-            denom = max(float(row.mad), float(row.scale_floor or DEFAULT_SCALE_FLOORS.get(fname, 0.01)))
+            denom = max(float(row.mad), float(row.scale_floor or 0), DEFAULT_SCALE_FLOORS.get(fname, 0.01))
             robust_z = 0.6745 * (current_val - float(row.median)) / denom
             z_rounded = round(float(robust_z), 3)
             z_scores[fname] = z_rounded
@@ -97,7 +100,7 @@ class BaselineService:
 
         max_abs_z = max((abs(v) for k, v in z_scores.items() if k in BASELINE_TRACKED_FEATURES), default=0.0)
         return {
-            "available": True,
+            "available": any(k in BASELINE_TRACKED_FEATURES for k in z_scores),
             "deviating_features": deviating,
             "feature_z_scores": z_scores,
             "max_abs_z": round(float(max_abs_z), 3),

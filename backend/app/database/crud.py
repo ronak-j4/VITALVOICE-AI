@@ -305,7 +305,7 @@ def upsert_user_baselines(
             median=float(stat["median"]),
             mad=float(stat["mad"]),
             scale_floor=float(stat.get("scale_floor", 0.01)),
-            recordings_used=recordings_used,
+            recordings_used=int(stat.get("recordings_used", recordings_used)),
             status=status,
         )
         for feature_name, stat in feature_stats.items()

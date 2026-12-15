@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import Recording from "./pages/Recording";
 import Analysis from "./pages/Analysis";
 import History from "./pages/History";
+import Research from "./pages/Research";
 
 // Simple state routing. TODO: react-router + Report/Baseline pages.
 export default function App() {
@@ -21,7 +22,7 @@ export default function App() {
   if (stage === "checking") return <div className="authwrap"><div className="loading"><span className="dot" />Loading…</div></div>;
   if (stage === "auth") return <Auth onDone={afterLogin} />;
   if (stage === "consent") return <Consent onDone={() => setStage("app")} />;
-  const P = { dashboard: Dashboard, recording: Recording, analysis: Analysis, history: History }[view.page];
+  const P = { dashboard: Dashboard, recording: Recording, analysis: Analysis, history: History, research: Research }[view.page];
   return (
     <div className="app">
       <Nav page={view.page} go={go} onLogout={logout} />

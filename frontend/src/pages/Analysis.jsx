@@ -9,10 +9,22 @@ const INFO = { pitch_mean: ["Pitch", "Hz", "How high or low your voice sounds"],
 export default function Analysis({ id, go }) {
   const [a, setA] = useState(null), [err, setErr] = useState("");
   useEffect(() => { if (!id) return go("history"); api.analysis(id).then(setA).catch((e) => setErr(e.message)); }, [id]);
+  const [speechStatus, setSpeechStatus] = useState("");
+  useEffect(() => () => window.speechSynthesis?.cancel(), [id]);
   if (err) return <p className="err">{err}</p>;
   if (!a) return <Loading text="Loading analysis…" />;
   const bc = a.baseline_comparison || {}, dev = bc.deviating_features || [], z = bc.feature_z_scores || {}, t = a.triage || {}, ex = a.explanation, q = a.quality || {};
   const download = async () => { const r = (await api.reports()).find((x) => x.analysis_id === a.analysis_id); r ? api.openReportPdf(r.id) : setErr("Report not available yet."); };
+  const speak = () => {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { setSpeechStatus("Speech playback is unavailable in this browser."); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance([t.message, t.recommendation, ex?.summary, a.disclaimer].filter(Boolean).join(". "));
+    utterance.lang = "en-IN";
+    utterance.onend = () => setSpeechStatus("Playback complete.");
+    utterance.onerror = () => setSpeechStatus("Playback stopped or unavailable.");
+    setSpeechStatus("Playing browser narration…");
+    window.speechSynthesis.speak(utterance);
+  };
   return (
     <>
       <h1 className="h1s">Your results</h1>
@@ -22,7 +34,7 @@ export default function Analysis({ id, go }) {
       {q.passed === false && <div className="alert amber"><b>Please retake.</b><p>{(q.issues || []).join(" · ") || "Audio quality was too low."}</p></div>}
       <h2>What we measured</h2>
       <section className="grid2">
-        {Object.keys(INFO).filter((k) => k in a.features).map((k) => (
+        {Object.keys(INFO).filter((k) => Number.isFinite(a.features?.[k])).map((k) => (
           <MetricCard key={k} label={INFO[k][0]} value={Number(a.features[k]).toFixed(2)} unit={INFO[k][1]} flag={dev.includes(k)}
             hint={`${INFO[k][2]}${k in z ? ` · vs your usual: ${z[k] > 0 ? "+" : ""}${z[k]} (robust z)` : ""}${dev.includes(k) ? " · differs from usual" : ""}`} />
         ))}
@@ -33,9 +45,10 @@ export default function Analysis({ id, go }) {
       <div className="card muted"><span className="lbl">Quality</span>
         <p>{q.passed ? "Passed" : "Not passed"} · SNR {q.snr_db} dB · {q.duration}s</p></div>
       <div className="card muted"><span className="lbl">Research model output</span>
-        <p>Pattern score {a.ml_results?.parkinsons_pattern_score ?? "n/a"}{a.ml_results?.is_placeholder ? " (placeholder until trained model is added)" : ""}. {a.ml_results?.note}</p></div>
+        <p>The experimental model requires a separate, compatible 22-feature research input. This recording is not a Parkinson’s diagnosis.</p></div>
       {ex?.limitations?.length > 0 && <details className="card muted"><summary>Limitations</summary>{ex.limitations.map((l) => <p key={l}>• {l}</p>)}</details>}
       <p className="demo">{a.disclaimer}</p>
+      <div className="actions"><button className="btn ghost" onClick={speak}>Speak report</button><button className="btn ghost" onClick={() => { window.speechSynthesis?.cancel(); setSpeechStatus("Playback stopped."); }}>Stop speech</button></div><p role="status">{speechStatus}</p>
       <div className="actions"><button className="btn ghost" onClick={download}>⬇ PDF report</button><button className="btn ghost" onClick={() => go("history")}>History</button><button className="btn" onClick={() => go("recording")}>Record again</button></div>
     </>
   );

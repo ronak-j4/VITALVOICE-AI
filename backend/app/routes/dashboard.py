@@ -125,3 +125,25 @@ def get_recent_activity(
             for a in analyses
         ],
     )
+
+
+@router.get('/analytics')
+def get_dashboard_analytics(
+    task_type: str = Query(default='sustained_vowel', min_length=1, max_length=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.services.analytics_service import build_analytics
+    from app.models.db_models import Recording
+
+    recordings = (db.query(Recording).filter(
+        Recording.user_id == current_user.id,
+        Recording.task_type == task_type,
+        Recording.quality_passed.is_(True),
+    ).order_by(Recording.created_at.desc()).limit(100).all())
+    observations = []
+    for rec in recordings:
+        features = {f.feature_name: f.feature_value for f in crud.get_recording_features(db, rec.id)}
+        if features:
+            observations.append({'time': rec.created_at, 'eligible': rec.baseline_eligible, 'features': features})
+    return {'task_type': task_type, **build_analytics(observations, get_settings().BASELINE_REQUIRED_RECORDINGS)}

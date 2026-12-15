@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import SponsorSpeech from "../components/SponsorSpeech";
+import AcousticAnalytics from "../components/AcousticAnalytics";
 import api from "../services/api";
 import { Badge, MetricCard, TrendChart, AlertCard, Loading } from "../components/Ui";
 
@@ -33,6 +35,8 @@ export default function Dashboard({ go }) {
           {F.jitter && <TrendChart title="Jitter (%)" values={F.jitter} labels={labels} />}
         </section></>}
       {d.alerts.length > 0 && <><h2>Recent alerts</h2>{d.alerts.slice(0, 4).map((a) => <AlertCard key={a.id} a={a} />)}</>}
+      <AcousticAnalytics />
+      <SponsorSpeech />
       <p className="demo">{d.disclaimer}</p>
     </>
   );

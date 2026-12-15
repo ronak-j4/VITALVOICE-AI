@@ -1,6 +1,7 @@
 from typing import Dict, Tuple
 import numpy as np
-from scipy.fft import rfft, rfftfreq
+from scipy.fft import rfft, rfftfreq, dct
+from scipy.signal import find_peaks
 
 from app.services.audio_processor import ProcessedAudio
 
@@ -32,6 +33,9 @@ class FeatureExtractor:
         samples = audio.samples.astype(np.float64)
         sr = audio.sample_rate
 
+        if len(samples) < max(2, int(0.04 * sr)) or not np.all(np.isfinite(samples)):
+            return {}, FEATURE_UNITS
+
         # Basic energy & ZCR
         rms_energy = float(np.sqrt(np.mean(samples ** 2) + 1e-12))
         zcr = float(np.mean(np.abs(np.diff(np.signbit(samples))).astype(np.float64)))
@@ -41,7 +45,8 @@ class FeatureExtractor:
         n_frames = max(1, len(samples) // frame_len)
         frames = samples[: n_frames * frame_len].reshape(n_frames, frame_len)
         frame_rms = np.sqrt(np.mean(frames ** 2, axis=1) + 1e-12)
-        silence_thresh = max(float(np.percentile(frame_rms, 20)) * 1.8, 0.004)
+        floor, peak = np.percentile(frame_rms, [20, 85])
+        silence_thresh = max(float(floor * 1.8 if floor < 0.35 * peak else peak * 0.25), 0.004)
         speech_mask = frame_rms > silence_thresh
         pause_ratio = float(1.0 - np.mean(speech_mask))
 
@@ -60,21 +65,25 @@ class FeatureExtractor:
         mfcc_1, mfcc_2, mfcc_3 = self._spectral_coeffs(samples, sr)
 
         features = {
-            "pitch_mean": round(pitch_mean, 3),
-            "pitch_min": round(pitch_min, 3),
-            "pitch_max": round(pitch_max, 3),
-            "jitter": round(jitter, 4),
-            "shimmer": round(shimmer, 4),
-            "hnr": round(hnr, 3),
+            "pitch_mean": pitch_mean,
+            "pitch_min": pitch_min,
+            "pitch_max": pitch_max,
+            "jitter": jitter,
+            "shimmer": shimmer,
+            "hnr": hnr,
             "rms_energy": round(rms_energy, 5),
             "zero_crossing_rate": round(zcr, 5),
             "pause_ratio": round(pause_ratio, 4),
             "speech_rate": round(speech_rate, 3),
-            "mfcc_mean_1": round(mfcc_1, 4),
-            "mfcc_mean_2": round(mfcc_2, 4),
-            "mfcc_mean_3": round(mfcc_3, 4),
+            "mfcc_mean_1": mfcc_1,
+            "mfcc_mean_2": mfcc_2,
+            "mfcc_mean_3": mfcc_3,
         }
-        return features, FEATURE_UNITS
+        if task_type != "sustained_vowel":
+            for key in ("jitter", "shimmer", "hnr"):
+                features.pop(key, None)
+        return {k: round(float(v), 5) for k, v in features.items()
+                if v is not None and np.isfinite(v)}, FEATURE_UNITS
 
     def _try_parselmouth(self, samples: np.ndarray, sr: int):
         try:
@@ -97,9 +106,9 @@ class FeatureExtractor:
                 float(np.mean(f0_vals)),
                 float(np.min(f0_vals)),
                 float(np.max(f0_vals)),
-                float(0.0 if np.isnan(jitter) else jitter),
-                float(0.0 if np.isnan(shimmer) else shimmer),
-                float(15.0 if np.isnan(hnr) else hnr),
+                float(jitter),
+                float(shimmer),
+                float(hnr),
             )
         except Exception:
             return None
@@ -127,9 +136,13 @@ class FeatureExtractor:
             segment = acf_norm[min_lag:max_lag]
             if len(segment) == 0:
                 continue
-            peak_idx = int(np.argmax(segment))
+            peaks, _ = find_peaks(acf_norm)
+            candidates = peaks[(peaks >= min_lag) & (peaks < max_lag)]
+            if not len(candidates):
+                continue
+            peak_idx = int(candidates[np.argmax(acf_norm[candidates])] - min_lag)
             peak_val = float(segment[peak_idx])
-            if peak_val > 0.3:
+            if peak_val > 0.6:
                 lag = min_lag + peak_idx
                 f0_list.append(sr / lag)
                 amp_list.append(float(np.sqrt(energy)))
@@ -137,31 +150,23 @@ class FeatureExtractor:
                 hnr_list.append(10.0 * np.log10(ratio / (1.0 - ratio)))
 
         if len(f0_list) < 2:
-            return 140.0, 120.0, 165.0, 0.5, 3.0, 18.0
-
-        f0_arr = np.asarray(f0_list, dtype=np.float64)
-        periods = 1.0 / f0_arr
-        jitter = float(np.mean(np.abs(np.diff(periods))) / np.mean(periods) * 100.0)
-
-        amp_arr = np.asarray(amp_list, dtype=np.float64)
-        shimmer = float(np.mean(np.abs(np.diff(amp_arr))) / (np.mean(amp_arr) + 1e-9) * 100.0)
-        hnr = float(np.mean(hnr_list)) if hnr_list else 18.0
-
-        return (
-            float(np.mean(f0_arr)),
-            float(np.percentile(f0_arr, 5)),
-            float(np.percentile(f0_arr, 95)),
-            min(10.0, max(0.05, jitter)),
-            min(20.0, max(0.1, shimmer)),
-            min(35.0, max(0.0, hnr)),
-        )
+            return (None,) * 6
+        return float(np.mean(f0_list)), float(np.min(f0_list)), float(np.max(f0_list)), None, None, None
 
     def _spectral_coeffs(self, samples: np.ndarray, sr: int) -> Tuple[float, float, float]:
-        n = min(len(samples), sr * 5)
-        seg = samples[:n] * np.hanning(n)
-        spec = np.abs(rfft(seg)) + 1e-9
-        freqs = rfftfreq(n, 1.0 / sr)
-        low = float(np.mean(np.log10(spec[(freqs >= 80) & (freqs < 500)]))) if np.any((freqs >= 80) & (freqs < 500)) else 0.0
-        mid = float(np.mean(np.log10(spec[(freqs >= 500) & (freqs < 2000)]))) if np.any((freqs >= 500) & (freqs < 2000)) else 0.0
-        high = float(np.mean(np.log10(spec[(freqs >= 2000) & (freqs < 6000)]))) if np.any((freqs >= 2000) & (freqs < 6000)) else 0.0
-        return low, mid, high
+        n = int(0.025 * sr)
+        hop = int(0.01 * sr)
+        frames = np.lib.stride_tricks.sliding_window_view(samples, n)[::hop]
+        frames = frames[np.sqrt(np.mean(frames ** 2, axis=1)) > 0.004]
+        if not len(frames):
+            return None, None, None
+        nfft = 512 if n <= 512 else 2 ** int(np.ceil(np.log2(n)))
+        power = np.abs(rfft(frames * np.hanning(n), n=nfft, axis=1)) ** 2
+        freq = rfftfreq(nfft, 1 / sr)
+        mel = lambda f: 2595 * np.log10(1 + f / 700)
+        edges = 700 * (10 ** (np.linspace(mel(0), mel(sr / 2), 28) / 2595) - 1)
+        filters = np.maximum(0, np.minimum(
+            (freq[None, :] - edges[:-2, None]) / (edges[1:-1, None] - edges[:-2, None]),
+            (edges[2:, None] - freq[None, :]) / (edges[2:, None] - edges[1:-1, None])))
+        coeffs = dct(np.log(np.maximum(power @ filters.T, 1e-12)), type=2, norm="ortho", axis=1)
+        return tuple(np.mean(coeffs[:, 1:4], axis=0))

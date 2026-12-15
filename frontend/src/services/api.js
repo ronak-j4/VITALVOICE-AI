@@ -49,6 +49,11 @@ const real = {
   // dashboard
   dashboard: () => http("/dashboard/overview"),
   trends: () => http("/dashboard/trends"),
+  analytics: (task) => http(`/dashboard/analytics?task_type=${encodeURIComponent(task)}`),
+  demoHistory: () => http("/demo/history"),
+  researchSchema: () => http("/demo/research-schema"),
+  researchPredict: (features) => post("/research/parkinsons/predict-features", {features}),
+  sponsorSpeech: () => raw("/demo/speech", {method: "POST"}).then(r => r.blob()),
   activity: () => http("/dashboard/recent-activity"),
   alerts: () => http("/dashboard/alerts"),
   // recording + analysis

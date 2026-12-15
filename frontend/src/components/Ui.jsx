@@ -1,4 +1,4 @@
-export const LEVELS = { green: "On track", amber: "Notice changes", red: "See a doctor soon", emergency: "Emergency: seek care now" };
+export const LEVELS = { insufficient_quality: "Retake recording", green: "On track", amber: "Notice changes", red: "See a doctor soon", emergency: "Emergency: seek care now" };
 // Colour is never the only signal: every badge carries a text label (blueprint requirement).
 export const Badge = ({ level }) => <span className={`badge ${level}`}><i />{LEVELS[level] || "No data"}</span>;
 

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from math import gcd
 from pathlib import Path
 import struct
+import subprocess
 import wave
 import numpy as np
 from scipy.signal import resample_poly
@@ -33,14 +34,14 @@ class AudioProcessor:
         if ext == "wav":
             samples, sr, channels = self._read_wav(path)
         else:
-            samples, sr, channels = self._read_via_optional_libs(path)
+            samples, sr, channels = self._read_ffmpeg(path, target_sr)
 
         # Convert to mono
         if samples.ndim > 1:
             samples = np.mean(samples, axis=1)
 
         samples = samples.astype(np.float32)
-        if len(samples) == 0:
+        if len(samples) == 0 or not np.all(np.isfinite(samples)):
             raise ValueError("Audio file contains no samples")
 
         # Resample to 16 kHz
@@ -89,25 +90,15 @@ class AudioProcessor:
             data = data.reshape(-1, channels)
         return data, sr, channels
 
-    def _read_via_optional_libs(self, path: Path) -> tuple[np.ndarray, int, int]:
+    def _read_ffmpeg(self, path: Path, target_sr: int) -> tuple[np.ndarray, int, int]:
+        # Bound decoded output even for highly compressed input.
         try:
-            import soundfile as sf  # type: ignore
-
-            data, sr = sf.read(str(path), always_2d=False)
-            channels = 1 if data.ndim == 1 else data.shape[1]
-            return np.asarray(data, dtype=np.float32), int(sr), channels
-        except Exception:
-            try:
-                import librosa  # type: ignore
-
-                data, sr = librosa.load(str(path), sr=None, mono=False)
-                if data.ndim > 1:
-                    data = data.T
-                    channels = data.shape[1]
-                else:
-                    channels = 1
-                return np.asarray(data, dtype=np.float32), int(sr), channels
-            except Exception as exc:
-                raise ValueError(
-                    f"Decoding .{path.suffix.lstrip('.')} requires soundfile/librosa/ffmpeg installed on server: {exc}"
-                ) from exc
+            result = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+                 "-map", "0:a:0", "-t", "121", "-ac", "1", "-ar", str(target_sr),
+                 "-f", "f32le", "pipe:1"],
+                capture_output=True, check=True, timeout=20,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("Audio decoding failed; check format and FFmpeg installation") from exc
+        return np.frombuffer(result.stdout, dtype="<f4"), target_sr, 1

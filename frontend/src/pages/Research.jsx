@@ -1,0 +1,8 @@
+import { useEffect, useState } from "react";
+import api, { IS_MOCK } from "../services/api";
+export default function Research() {
+  const [names,setNames]=useState([]), [input,setInput]=useState(""), [result,setResult]=useState(null), [error,setError]=useState(""), [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!IS_MOCK) api.researchSchema().then(x=>setNames(x.features)).catch(e=>setError(e.message));},[]);
+  async function run(){setBusy(true);setError("");setResult(null);try{const x=JSON.parse(input);if(!x || Array.isArray(x) || Object.keys(x).length!==names.length || !names.every(n=>Number.isFinite(x[n])))throw Error("Provide all 22 named numeric features.");setResult(await api.researchPredict(x));}catch(e){setError(e.message);}finally{setBusy(false);}}
+  return <section className="card"><h1>Research laboratory</h1><p>Experimental SVM inference on compatible pre-extracted research features only. Not a diagnosis or a probability of disease. Do not enter personal identifiers.</p>{IS_MOCK?<p>Real backend required.</p>:<><button className="btn ghost" onClick={()=>setInput(JSON.stringify(Object.fromEntries(names.map(n=>[n,null])),null,2))}>Load input template</button><textarea aria-label="Research feature JSON" rows={12} style={{width:"100%"}} value={input} onChange={e=>setInput(e.target.value)}/><button className="btn" disabled={busy||!names.length} onClick={run}>{busy?"Running…":"Run research inference"}</button>{error&&<p role="alert">{error}</p>}{result&&<div><h2>{result.classification}</h2><p>Decision score: {result.decision_score} (not probability)</p><p>{result.clinical_status}</p></div>}</>}</section>;
+}
