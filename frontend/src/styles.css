@@ -67,3 +67,9 @@ input[type=email],input[type=password],input[type=text],input[type=number],.auth
 .tabs button{background:transparent;border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:8px 18px;font:600 .9rem Inter;cursor:pointer}
 .tabs button.on{background:var(--cream);color:var(--ink);border-color:var(--cream)}.tabs button:disabled{opacity:.5;cursor:not-allowed}
 .passage{font:600 clamp(1.15rem,2.6vw,1.5rem)/1.7 Fraunces,Georgia,serif;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:var(--r);padding:22px 26px;margin:6px 0 0}
+
+.research-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.research-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.research-fields label{display:flex;flex-direction:column;gap:5px;color:var(--mute);font-size:.85rem;min-width:0}
+.research-fields input{width:100%;background:var(--ink);color:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+.research-fields input:focus{outline:2px solid var(--orange)}

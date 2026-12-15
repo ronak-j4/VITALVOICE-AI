@@ -1,5 +1,6 @@
 """Optional Gemini selection of preapproved recording tips; never medical advice."""
 import os
+import logging
 import httpx
 
 TIPS = {
@@ -22,10 +23,10 @@ def select_recording_tip(quality_passed: bool, baseline_available: bool):
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": key},
             json={"contents": [{"parts": [{"text": prompt}]}],
-                  "generationConfig": {"maxOutputTokens": 128}}, timeout=5.0,
+                  "generationConfig": {"maxOutputTokens": 512, "temperature": 0, "responseMimeType": "text/plain"}}, timeout=12.0,
         )
         response.raise_for_status()
         choice = response.json()["candidates"][0]["content"]["parts"][0]["text"].strip().lower()
-        return TIPS.get(choice)
+        return TIPS.get(choice.strip("`\". "))
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return None

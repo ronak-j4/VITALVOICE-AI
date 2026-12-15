@@ -52,6 +52,7 @@ const real = {
   analytics: (task) => http(`/dashboard/analytics?task_type=${encodeURIComponent(task)}`),
   demoHistory: () => http("/demo/history"),
   researchSchema: () => http("/demo/research-schema"),
+  researchSamples: () => http("/demo/research-samples"),
   researchPredict: (features) => post("/research/parkinsons/predict-features", {features}),
   sponsorSpeech: () => raw("/demo/speech", {method: "POST"}).then(r => r.blob()),
   activity: () => http("/dashboard/recent-activity"),
