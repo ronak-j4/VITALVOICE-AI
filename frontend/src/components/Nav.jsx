@@ -1,4 +1,4 @@
-const ITEMS = [["dashboard", "Home", "◉"], ["recording", "Record", "●"], ["history", "History", "≋"]];
+const ITEMS = [["dashboard", "Home", "◉"], ["recording", "Record", "●"], ["history", "History", "≋"], ["research", "Research", "◇"]];
 export default function Nav({ page, go, onLogout }) {
   return (
     <nav className="nav">
